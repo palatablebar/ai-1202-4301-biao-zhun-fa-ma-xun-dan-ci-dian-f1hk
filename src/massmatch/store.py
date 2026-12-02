@@ -3,7 +3,7 @@ from pathlib import Path
 import sqlite3
 
 
-SCHEMA = SCHEMA_VERSION = 1
+SCHEMA = SCHEMA_VERSION = 2
 SCHEMA_PATH = Path(__file__).with_name('schema.sql')
 
 
@@ -14,6 +14,14 @@ def initialize(connection):
         raise RuntimeError(f'Unsupported catalog schema {existing}; expected {SCHEMA_VERSION}')
     if existing < SCHEMA_VERSION:
         connection.executescript(SCHEMA_PATH.read_text(encoding='utf-8'))
+    if existing == 1:
+        # 旧台账只有每请求一行的当前回执：把它补登为不可变归档的
+        # attempt=1，保证升级后同号复核仍能锚定原归档回执。
+        connection.execute('''INSERT OR IGNORE INTO served_receipts
+            (owner,request_id,attempt,input_stamp,edition,signal_head,question,response,trace,written_at)
+            SELECT owner,request_id,1,input_stamp,edition,signal_head,question,response,NULL,0
+            FROM served_requests''')
+        connection.commit()
 
 
 

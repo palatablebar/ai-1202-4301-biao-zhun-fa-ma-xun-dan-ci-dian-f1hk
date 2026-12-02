@@ -12,7 +12,7 @@
 | M4 | 多路检索 | 先检验可见范围，再融合文本倒排与第二条检索路径。 | `src/massmatch/bench_lookup/service.py`、`src/massmatch/bench_lookup/postings.py` | `tests/test_recall.py` |
 | M5 | 业务裁决 | 把候选裁决为可接受或排除，记录业务依据和必要的数值。 | `src/massmatch/tolerance_gate/service.py`、`src/massmatch/tolerance_gate/gate_rules.py` | `tests/test_policy.py` |
 | M6 | 线上事件 | 把停用、授权、观测和预约事件绑定在对象修订与生效时刻上。 | `src/massmatch/certificate_events/service.py`、`src/massmatch/certificate_events/fold.py` | `tests/test_events.py` |
-| M7 | 响应记录 | 记载查询序号与裁决，产生可对账的结果及操作证据。 | `src/massmatch/replacement_slip/service.py`、`src/massmatch/replacement_slip/present.py` | `tests/test_receipt.py` |
+| M7 | 响应记录 | 记载查询序号与裁决，产生可对账的结果及操作证据；同号复核追加归档并做锚定稳定合并。 | `src/massmatch/replacement_slip/service.py`、`src/massmatch/replacement_slip/present.py`、`src/massmatch/replacement_slip/recheck.py` | `tests/test_receipt.py`、`tests/test_recheck_merge.py` |
 
 ## 运行约束与回归验证
 
@@ -28,5 +28,9 @@
 | TRAP-50 | 两条召回路径分数级差过大 | 采用秩融合，缩放后排序一致 | `src/massmatch/bench_lookup/postings.py` | `tests/test_recall.py::TestRecall::test_rank_fusion_is_invariant_under_channel_scaling` |
 | TRAP-53 | 同批次其余请求有不同长度 | 按请求独立构造和裁决候选 | `src/massmatch/replacement_slip/service.py` | `tests/test_receipt.py::TestReceipt::test_mixed_batch_matches_single_request` |
 | TRAP-54 | 词典更新时旧检索条目被复用 | 联动更新各阶段版本与输入指纹 | `src/massmatch/mass_editions/service.py` | `tests/test_receipt.py::TestReceipt::test_revision_invalidates_every_stage_and_returns_from_new_process` |
+| TRAP-55 | 目录补进更合适砝码：沿用旧排位漏新件，整单重排打乱旧件次序 | 归档骨架保持旧件相对次序，新合格件按当前裁决位次锚定插入 | `src/massmatch/replacement_slip/recheck.py` | `tests/test_recheck_merge.py::TestRecheckSlip::test_added_better_weights_join_list_and_old_order_is_preserved` |
+| TRAP-56 | 换版或回退后同号重试覆盖原归档回执 | 回执台账按 attempt 只追加，attempt=1 原回执永不改写 | `src/massmatch/replacement_slip/service.py`、`src/massmatch/schema.sql` | `tests/test_recheck_merge.py::TestRecheckSlip::test_rollback_then_same_number_retry_keeps_every_archive_attempt` |
+| TRAP-57 | 原单砝码停用、撤回或收权后重试仍被放行并占用推荐槽位 | 复核合并前剔除失效旧件，不进合并序列、不占 limit 槽，合格新件补位 | `src/massmatch/replacement_slip/recheck.py` | `tests/test_recheck_merge.py::TestRecheckSlip::test_disabled_archived_weight_is_excluded_and_frees_its_slot`、`test_withdrawn_archived_weight_is_not_released`、`test_authority_revoked_archived_weight_is_masked` |
+| TRAP-58 | 目录、事件和询单时点不变时同号重试排位与倒排召回计数漂移 | 无实质变化时合并退化为标准次序，响应与首次签发逐字一致 | `src/massmatch/replacement_slip/service.py` | `tests/test_recheck_merge.py::TestRecheckSlip::test_unchanged_same_number_retry_is_identical_ranking_and_recall_counts` |
 
-变动的完整示例在 `sample_data/certificate-feed.json`。依次执行登记、发布、正常查询、线上事件、退化查询、增量发布及回滚，由 `demo` 在独立台账重放。
+变动的完整示例在 `sample_data/certificate-feed.json`。依次执行登记、发布、正常查询、线上事件、退化查询、增量发布及回滚，由 `demo` 在独立台账重放。同号复核的完整场景（补件合并、停用/撤回/收权、换版回退后归档不改写、不变性）由 `tests/test_recheck_merge.py` 覆盖，也可用 `massmatch recheck --input` 或 `POST /api/recheck` 从现有询单入口复现。

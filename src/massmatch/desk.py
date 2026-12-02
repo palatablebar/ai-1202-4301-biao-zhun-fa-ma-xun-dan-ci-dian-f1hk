@@ -47,6 +47,21 @@ class Desk:
     def lookup(self, request, actor):
         return self.lookup_many({'queries':[request]},actor)['decisions'][0]
 
+    def recheck(self, request, actor):
+        # 复核沿用现有询单入口与同一请求号：同号重试在服务端触发归档
+        # 锚定稳定合并，原归档回执保持不可改写。
+        return self.lookup(request, actor)
+
+    def receipt_history(self, request_id, actor):
+        owner = f'{actor.market}:{actor.role}:{actor.name}'
+        with self.store.transaction() as conn:
+            return results.receipt_history(conn, owner, request_id)
+
+    def archived_receipt(self, request_id, actor):
+        owner = f'{actor.market}:{actor.role}:{actor.name}'
+        with self.store.transaction() as conn:
+            return results.archived_receipt(conn, owner, request_id)
+
     def lookup_many(self, request, actor):
         def responding(conn):
             catalog = versions.head(conn)
@@ -87,7 +102,7 @@ def query(conn, catalog, request, actor):
     now = signals.snapshot(conn,catalog,event.at)
     found = finder.retrieve(interpreted,catalog,event,now)
     decision = review.decide(found,now,event,interpreted)
-    return results.issue(conn,prior,identity,signature,event,interpreted,found,decision)
+    return results.issue(conn,prior,identity,signature,event,interpreted,found,decision,catalog,now)
 
 
 def principal(role, identity=None):

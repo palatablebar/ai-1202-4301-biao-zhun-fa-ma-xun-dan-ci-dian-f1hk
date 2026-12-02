@@ -38,5 +38,23 @@ CREATE TABLE IF NOT EXISTS served_requests (
     response TEXT NOT NULL,
     PRIMARY KEY(owner, request_id)
 );
-PRAGMA user_version=1;
+-- 同号重试的归档回执台账：每次签发/复核追加一行，attempt=1 即原归档
+-- 回执，换版或回退后的同号重试只追加新复核记录，绝不改写原行。
+CREATE TABLE IF NOT EXISTS served_receipts (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    attempt INTEGER NOT NULL,
+    input_stamp TEXT NOT NULL,
+    edition INTEGER NOT NULL,
+    signal_head INTEGER NOT NULL,
+    question TEXT NOT NULL,
+    response TEXT NOT NULL,
+    trace TEXT,
+    written_at INTEGER NOT NULL,
+    UNIQUE(owner, request_id, attempt)
+);
+CREATE INDEX IF NOT EXISTS served_receipts_owner_request
+    ON served_receipts(owner, request_id, attempt);
+PRAGMA user_version=2;
 COMMIT;

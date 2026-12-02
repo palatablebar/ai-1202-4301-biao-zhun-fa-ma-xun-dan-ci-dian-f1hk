@@ -22,6 +22,8 @@ PYTHONPATH=src python3 -m massmatch status
 
 `bootstrap` 把随附数据写入空台账。`match-weights --input 文件` 读取一条 JSON 查询，`import`、`publish`、`rollback`、`signal` 接受同样的输入方式。`--input -` 从标准输入读取。请求结构见 [接口与数据说明](docs/SPEC.md)。
 
+库管复核已签发单子时，用同一身份下的同一 `request` 键再次调用 `match-weights` 即可；`recheck --input 文件` 与 `POST /api/recheck` 是同一流程的别名。同号重试会追加不可改写的归档复核批次，并按“旧合格件保持归档次序、新合格件按当前位次锚定插入、失效旧件不占槽位”的规则合并排位；目录、事件与时点不变时结果与首次签发一致。
+
 ## 启动服务
 
 ```bash

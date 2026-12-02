@@ -33,6 +33,18 @@
 
 查询也接受 ` 等级=值`，可直接提供 `grade`。同一字段在两处给值时必须一致。
 
+## 同号复核（recheck）
+
+库管从现有询单入口复核已签发单子时，直接用同一身份下的同一个 `request` 键再次调用 `POST /api/match-weights` 即可；`POST /api/recheck` 与 CLI `python3 -m massmatch recheck --input 文件` 是同一流程的别名，请求结构与查询契约完全相同。相同请求键仍不能用于不同输入，否则返回 `REQUEST_ID_CONFLICT`。
+
+同号重试按“复核”处理，而不是覆盖原单：
+
+- **归档只追加**：每次签发与复核都在回执台账中追加一个 `attempt`（首次为 1）。换版发布或回退之后的同号重试生成新的复核回执，**不改写 `attempt=1` 的原归档回执**；`served_requests` 只保存该请求号的最新当前回执，供幂等守卫与运营对账使用。可用 `Desk.archived_receipt(request, actor)` 取原回执、`Desk.receipt_history(request, actor)` 取全部复核批次。
+- **锚定稳定合并排位**：以原归档回执 `rows` 的键序为骨架。本轮仍合格的旧件严格保持归档时的相对次序；目录新补进且本轮裁决合格的候选，按当前业务裁决位次逐件插入到“第一个位次更差的骨架旧件”之前（比全部骨架都优则落到队首），因此更合适的新件不会被旧排位漏掉，旧件之间也不会被整单重排打乱。合并结果是当前全部合格候选的一个排列，最后才按 `limit` 截取并赋予 `rank`。
+- **失效旧件不占槽位**：原单中的砝码若已被实时 `block` 停用、被增量撤单/回退保留标记撤回、或因 `access`/发布受众收紧而收权，则在复核合并前剔除，不放行、不进入合并序列，也不占用 `limit` 推荐排位；后续合格候选自然补位。剔除原因记录为 `WEIGHT_DISABLED`、`RECORD_WITHDRAWN`、`AUTHORITY_REVOKED`、`CATALOG_SCOPE_REVOKED`、`RECORD_OUT_OF_WINDOW` 或裁决原因。
+- **不变性**：目录、事件与询单时点（请求 `at`）都没变时，同号重试的行排位、`metrics` 与 `retrieval_paths`（各倒排通道召回计数）与首次签发完全一致，响应信封逐字相同；合并证据（`carried`/`dropped`/`inserted`/`order`）仍随复核回执持久化。
+- 当合并相对标准重排发生实质变化（存在失效剔除或合并次序不同于标准裁决次序）时，响应额外携带 `recheck` 段：`mode` 固定为 `anchor-stable-merge`，并给出 `attempt`、`archived_edition`、`order`、`carried`、`dropped`、`inserted` 与 `changed`。
+
 ## 写入和发布
 
 | 路由 | 关键字段 | 处理 |

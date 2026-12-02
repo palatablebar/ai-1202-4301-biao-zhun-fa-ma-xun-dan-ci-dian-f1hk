@@ -24,8 +24,9 @@ def parser():
     app = argparse.ArgumentParser(prog='massmatch', description=TITLE)
     app.add_argument('--db', default=os.getenv('DESK_DB') or 'state/catalog.sqlite3')
     routes = app.add_subparsers(dest='command',required=True)
-    for label,binding in [('import','stage'),('publish','release'),('rollback','restore'),('signal','update'),(COMMAND,'lookup')]:
-        input_command(routes,label,binding,role=binding=='lookup')
+    for label,binding in [('import','stage'),('publish','release'),('rollback','restore'),('signal','update'),
+                          (COMMAND,'lookup'),('recheck','recheck')]:
+        input_command(routes,label,binding,role=binding in ('lookup','recheck'))
     for routine in ('demo','status','bootstrap'):
         routes.add_parser(routine).set_defaults(action=routine,needs_body=False)
     listener = routes.add_parser('serve')
@@ -57,7 +58,7 @@ def perform(args):
     if binding=='bootstrap':
         return active.bootstrap(sample_document())
     data = load(args.input)
-    if binding=='lookup':
+    if binding in ('lookup','recheck'):
         return active.lookup(data,principal(args.role))
     return getattr(active,binding)(data)
 
